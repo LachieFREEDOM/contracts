@@ -1,5 +1,7 @@
 # contracts
 
+> Built for and running in production behind my Grok Bot agent fleet.
+
 Three small contracts that keep an agent fleet honest. Standard library only, no AI in the loop, append-only files you
 can read with `cat`.
 
