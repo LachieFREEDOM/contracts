@@ -28,7 +28,7 @@ appended to, and the check that something was actually finished is a script, not
 Requires Python 3.9+ on Linux or macOS (uses `fcntl` file locks). Nothing to install.
 
 ```sh
-cd kits/contracts
+git clone https://github.com/LachieFREEDOM/contracts && cd contracts
 
 # Status: exit 0 only for COMPLETE; a result with no status line exits 1 ("unverified")
 echo "STATUS: PARTIAL - 3 of 5 files done" | python3 -m contracts.status -
@@ -63,7 +63,7 @@ python3 -m contracts.promises done "$ID" --evidence "report.pdf"
 
 ## With the switchboard's SB-STATUS contract
 
-The [switchboard](../../README.md) job router ends every job with `SB-STATUS: COMPLETE | PARTIAL | BLOCKED | FAILED —
+The [switchboard](https://github.com/LachieFREEDOM/switchboard) job router ends every job with `SB-STATUS: COMPLETE | PARTIAL | BLOCKED | FAILED —
 reason` and maps it to `done`, `blocked`, `failed` or `unverified`. `contracts/status.py` is that contract with the
 prefix made optional: it reads `STATUS:` and `SB-STATUS:` lines alike, the last line wins, only `COMPLETE` is success,
 and no line at all is `unverified`, never `ok`. So a switchboard `RESULT.md` can be checked outside the router with
@@ -74,12 +74,12 @@ The other two contracts are where the router's non-complete verdicts go. The swi
 hook fires for every `blocked`, `failed` or `unverified` job with a root-cause category; point it at a script that calls
 `contracts.lessons add --category <that category>` and the same failure is counted against one lesson instead of being
 re-diagnosed. A `PARTIAL` result that says "will finish X by Y" is a promise: write it with `contracts.promises add` the
-moment it is said, and the [pulse kit](../pulse/README.md) can flag it when Y passes without a receipt.
+moment it is said, and the [pulse kit](https://github.com/LachieFREEDOM/pulse) can flag it when Y passes without a receipt.
 
 ## Tests
 
 ```sh
-python3 -m pytest -q kits/contracts/tests        # from the switchboard checkout
+python3 -m pytest -q tests
 ```
 
 ## What is not included
