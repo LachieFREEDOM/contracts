@@ -3,7 +3,7 @@
 Three small contracts that keep an agent fleet honest. Standard library only, no AI in the loop, append-only files you
 can read with `cat`.
 
-Author: **Lachie James** · [cyberfreedom.org](https://cyberfreedom.org) · License: MIT
+Author: **LachieFREEDOM** · [cyberfreedom.org](https://cyberfreedom.org) · License: MIT
 
 These are cleaned copies of the contracts I run for my own agent fleet, built to sit next to the
 [switchboard](https://github.com/LachieFREEDOM/switchboard) job router. Private configuration, live data and the
