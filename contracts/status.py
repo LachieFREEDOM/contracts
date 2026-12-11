@@ -1,35 +1,36 @@
 #!/usr/bin/env python3
-"""Status contract: every task ends with one line, `STATUS: COMPLETE|PARTIAL|BLOCKED|FAILED - reason`.
+"""Check the final Switchboard footer, SB-STATUS: <COMPLETE|PARTIAL|BLOCKED|FAILED> — <reason>.
 
-A missing status line counts as not done. Only COMPLETE is success; anything else (including no line at all) is a
-failure that must be reported to whoever asked. Reads text on stdin or from a file; exit code 0 only for COMPLETE.
-The switchboard's `SB-STATUS:` line is the same contract and is accepted as is.
+Reads a file or stdin and exits 0 only for a valid COMPLETE footer.
+The checker emits FAILED for an unverified input.
 
   status.py RESULT.md
-  echo "STATUS: PARTIAL - 3 of 5 done" | status.py -
+  printf '%s\n' 'SB-STATUS: PARTIAL — 3 of 5 done' | status.py -
 """
 import re
 import sys
 
 LABELS = ('COMPLETE', 'PARTIAL', 'BLOCKED', 'FAILED')
-STATUS_RE = re.compile(r'^[\s>*_`#-]*(?:SB-)?STATUS:?[\s*_`]*(COMPLETE|PARTIAL|BLOCKED|FAILED)\b[\s*_`]*(?:[-:\u2014\u2013]+\s*)?(.*)$',
+# Match Switchboard's sb/completion.py parser, including its formatting tolerance.
+STATUS_RE = re.compile(r"^[\s>*_`#-]*SB-STATUS:?[\s*_`]*(COMPLETE|PARTIAL|BLOCKED|FAILED)\b[\s*_`]*(?:[—–:-]+\s*)?(.*)$",
                        re.I | re.M)
 
 
 def parse(text):
-    """(LABEL, reason) from the LAST status line, or (None, None) when there is none."""
-    found = list(STATUS_RE.finditer(text or ''))
-    if not found:
+    """Return (label, reason) from the final SB-STATUS line, or (None, None)."""
+    lines = (text or '').rstrip().splitlines()
+    match = STATUS_RE.fullmatch(lines[-1]) if lines else None
+    if match is None:
         return None, None
-    m = found[-1]
-    return m.group(1).upper(), m.group(2).strip()
+    label, reason = match.groups()
+    return label.upper(), reason.strip().strip("*_`").strip()[:300]
 
 
 def verdict(text):
     """('ok'|'not_ok'|'unverified', label, reason). A missing line is 'unverified', never 'ok'."""
     label, reason = parse(text)
     if label is None:
-        return 'unverified', None, 'no status line in the result'
+        return 'unverified', None, 'no SB-STATUS line in the result'
     return ('ok' if label == 'COMPLETE' else 'not_ok'), label, reason
 
 
@@ -38,9 +39,16 @@ def main(argv=None):
     if len(argv) != 1:
         print(__doc__, file=sys.stderr)
         return 2
-    text = sys.stdin.read() if argv[0] == '-' else open(argv[0]).read()
+    if argv[0] == '-':
+        text = sys.stdin.read()
+    else:
+        with open(argv[0], encoding='utf-8') as result:
+            text = result.read()
     state, label, reason = verdict(text)
     print(f'{state}: {label or "NONE"} {reason or ""}'.strip())
+    footer_label = label or 'FAILED'
+    footer_reason = ' '.join(reason.splitlines()) or footer_label.lower()
+    print(f'SB-STATUS: {footer_label} — {footer_reason}')
     return 0 if state == 'ok' else 1
 
 

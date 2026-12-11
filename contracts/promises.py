@@ -8,7 +8,8 @@ Store: state/promises.jsonl (override with PROMISES_LEDGER). Each line is an eve
 Optional tracker hook: set PROMISES_FILER to an executable. It is called as
   $PROMISES_FILER add  <id> <owner> <due> <what> <ref>   -> prints a JSON object (your tracker reference)
   $PROMISES_FILER done <id> <tracker-ref-json>
-and its JSON output is stored on the ledger row. Leave it unset for a ledger-only setup.
+The add hook's JSON is stored as `tracker`. A successful done hook is recorded as `tracker_done: true`.
+The ledger reuses a promise ID, and the tracker can use that ID or its own reference to deduplicate retries.
 
   promises.py add --owner NAME --what "..." --due 2026-12-10T17:00 [--ref REF]
   promises.py done ID [--evidence "what proves it"] [--owner-scope NAME]

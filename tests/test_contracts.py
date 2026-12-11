@@ -3,6 +3,7 @@ import os
 import sys
 import importlib
 import tempfile
+from pathlib import Path
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
@@ -22,10 +23,10 @@ def env(tmp_path, monkeypatch):
 # ---- status contract
 def test_status_parse_and_missing_is_not_done(env):
     _, _, status, _ = env
-    assert status.verdict('work\nSTATUS: COMPLETE - all good') == ('ok', 'COMPLETE', 'all good')
-    assert status.verdict('STATUS: PARTIAL - half')[0] == 'not_ok'
+    assert status.verdict('work\nSB-STATUS: COMPLETE — all good') == ('ok', 'COMPLETE', 'all good')
+    assert status.verdict('SB-STATUS: PARTIAL — half')[0] == 'not_ok'
     assert status.verdict('I did it, trust me')[0] == 'unverified'
-    assert status.parse('STATUS: FAILED - x\nSTATUS: COMPLETE - y') == ('COMPLETE', 'y')
+    assert status.parse('SB-STATUS: FAILED — x\nSB-STATUS: COMPLETE — y') == ('COMPLETE', 'y')
 
 
 def test_status_reads_switchboard_sb_status_line(env):
@@ -34,13 +35,27 @@ def test_status_reads_switchboard_sb_status_line(env):
     assert status.verdict('SB-STATUS: BLOCKED \u2014 could not write x')[:2] == ('not_ok', 'BLOCKED')
 
 
-def test_status_cli_exit_codes(env, tmp_path):
+def test_status_cli_exit_codes(env, tmp_path, capsys):
     _, _, status, _ = env
     f = tmp_path / 'r.md'
-    f.write_text('STATUS: BLOCKED - no access')
+    f.write_text('SB-STATUS: BLOCKED — no access', encoding='utf-8')
     assert status.main([str(f)]) == 1
-    f.write_text('STATUS: COMPLETE - ok')
+    assert capsys.readouterr().out.splitlines()[-1] == 'SB-STATUS: BLOCKED — no access'
+    f.write_text('SB-STATUS: COMPLETE — ok', encoding='utf-8')
     assert status.main([str(f)]) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == 'SB-STATUS: COMPLETE — ok'
+    f.write_text('STATUS: COMPLETE - ok', encoding='utf-8')
+    assert status.main([str(f)]) == 1
+    assert capsys.readouterr().out.splitlines()[-1] == 'SB-STATUS: FAILED — no SB-STATUS line in the result'
+
+
+STATUS_CASES = json.loads((Path(__file__).with_name('fixtures') / 'status_contract.txt').read_text(encoding='utf-8'))
+
+
+@pytest.mark.parametrize('case', STATUS_CASES, ids=[case['name'] for case in STATUS_CASES])
+def test_shared_status_contract(env, case):
+    _, _, status, _ = env
+    assert status.parse(case['text']) == tuple(case['expected'])
 
 
 # ---- lessons

@@ -1,7 +1,5 @@
 # contracts
 
-> Built for and running in production behind my Grok Bot agent fleet.
-
 Three small contracts that keep an agent fleet honest. Standard library only, no AI in the loop, append-only files you
 can read with `cat`.
 
@@ -14,45 +12,56 @@ connectors to my own tools are not included.
 ## Works with / tested on
 
 - **Harness-agnostic:** anything that can append a line to a file or run a Python script can use it, for example a Grok Bot agent, OpenClaw, Claude Code, Codex, cron or a plain script.
-- **Tested on:** Debian GNU/Linux 13 (Linux 6.12, x86_64) with Python 3.13.5; 12 tests pass.
-- **In use:** behind a Grok Bot agent fleet, alongside the [switchboard](https://github.com/LachieFREEDOM/switchboard) router.
+- **Tested on:** Debian GNU/Linux 13 (x86_64) with Python 3.13.5.
+- **Author-reported use:** behind a Grok Bot agent fleet alongside the [Switchboard router](https://github.com/LachieFREEDOM/switchboard).
 
 ## The three contracts
 
 | Contract | Rule | Module |
 | --- | --- | --- |
-| Status | Every task ends with one line: `STATUS: COMPLETE`, `PARTIAL`, `BLOCKED` or `FAILED`. A missing line counts as not done. | `contracts/status.py` |
-| Lessons | Every problem gets an entry with cause, fix and prevention. If a lesson marked fixed happens again, the repeat is its own alert. | `contracts/lessons.py` |
-| Promises | Every "I'll do X by Y" is written down the moment it is said, with an owner and a due time, and closed with evidence. | `contracts/promises.py` |
+| Status | The final nonblank line is an `SB-STATUS` footer. Only `COMPLETE` passes the footer check. | `contracts/status.py` |
+| Lessons | Callers log problems by category and can record cause, fix and prevention. A recurrence on a fixed lesson reopens it and triggers the notifier. | `contracts/lessons.py` |
+| Promises | Callers record a promise with an owner and due time and can supply an evidence string when closing it. | `contracts/promises.py` |
 
 ## Why
 
-Agents say "done" when they have not done it, forget what they promised, and repeat last month's mistake. Prompts do
-not fix that. A file format and three commands do: the record is written before anything else happens, it can only be
-appended to, and the check that something was actually finished is a script, not a model's opinion.
+The status checker validates the reported footer. The two ledgers keep an append-only history of the problems and
+promises callers record.
 
 ## Quickstart
 
-Requires Python 3.9+ on Linux or macOS (uses `fcntl` file locks). Nothing to install.
+Use Python 3.13 on Linux or macOS (`fcntl` file locks). The CLI uses the standard library.
 
 ```sh
-git clone https://github.com/LachieFREEDOM/contracts && cd contracts
+git clone https://github.com/LachieFREEDOM/contracts
+cd contracts
 
-# Status: exit 0 only for COMPLETE; a result with no status line exits 1 ("unverified")
-echo "STATUS: PARTIAL - 3 of 5 files done" | python3 -m contracts.status -
-echo "SB-STATUS: COMPLETE - all tests pass" | python3 -m contracts.status -
+(
+    set -eu
+    demo=$(mktemp -d)
+    trap 'rm -rf "$demo"' EXIT
+    export LESSONS_STORE="$demo/lessons.jsonl" PROMISES_LEDGER="$demo/promises.jsonl" PROMISES_TZ=UTC
 
-# Lessons: store defaults to ./state/lessons.jsonl (override with LESSONS_STORE)
-python3 -m contracts.lessons add --bot builder --ref job-12 --category timeout --what "ran out of wall time"
-python3 -m contracts.lessons fix L-0001 --fix "raised the limit" --prevention "alert at 80% of the limit"
-python3 -m contracts.lessons add --bot builder --ref job-19 --category timeout --what "again"   # reopens L-0001 and alerts
-python3 -m contracts.lessons stats
+    # PARTIAL is expected to exit 1. Keep going only on that exit code.
+    status=0
+    printf '%s\n' 'SB-STATUS: PARTIAL — 3 of 5 files done' | python3 -m contracts.status - || status=$?
+    test "$status" -eq 1
+    printf '%s\n' 'SB-STATUS: COMPLETE — all checks passed' | python3 -m contracts.status -
 
-# Promises: ledger defaults to ./state/promises.jsonl (override with PROMISES_LEDGER, timezone with PROMISES_TZ)
-ID=$(python3 -m contracts.promises add --owner ann --what "ship the report" --due 2026-12-10T17:00 | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
-python3 -m contracts.promises list --overdue
-python3 -m contracts.promises done "$ID" --evidence "report.pdf"
+    python3 -m contracts.lessons add --bot builder --ref job-12 --category timeout --what "ran out of wall time"
+    python3 -m contracts.lessons fix L-0001 --fix "raised the limit" --prevention "alert at 80% of the limit"
+    python3 -m contracts.lessons add --bot builder --ref job-19 --category timeout --what "timed out again"
+    python3 -m contracts.lessons stats
+
+    promise=$(python3 -m contracts.promises add --local-only --owner builder --what "ship the report" --due 2000-01-01T00:00)
+    id=$(printf '%s\n' "$promise" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+    python3 -m contracts.promises list --overdue
+    python3 -m contracts.promises done "$id" --local-only --evidence "report.pdf"
+)
 ```
+
+Expect a `PARTIAL` check followed by a `COMPLETE` check, a recurrence alert for `L-0001`, and a promise
+that is overdue before it is closed. The demo uses a past due date and isolated ledgers so it can be repeated.
 
 ### Lessons details
 
@@ -63,32 +72,98 @@ python3 -m contracts.promises done "$ID" --evidence "report.pdf"
 
 ### Promises details
 
-- The id is a hash of owner, text and due time, so repeating an `add` never duplicates.
+- The ledger reuses the same ID for the same normalized owner, text and due time.
 - `redate` moves a due time but must carry a note saying why the new date is realistic, and keeps the old one.
+- `done --evidence "report.pdf"` records the supplied string as evidence. The CLI closes the promise without opening the file.
 - Optional tracker hook: set `PROMISES_FILER` to an executable and it is called as `add <id> <owner> <due> <what> <ref>`
-  and `done <id> <tracker-ref-json>`; its JSON output is stored on the ledger row. The ledger line is written first, so
-  a tracker outage cannot lose a promise. Leave it unset for a ledger-only setup.
+  and `done <id> <tracker-ref-json>`. The ledger records the promise or closure before invoking the tracker. It stores
+  the add hook's JSON and records successful closure calls with `tracker_done: true`. An unrecorded hook outcome can be
+  retried by repeating the command. Use the promise ID or tracker reference to deduplicate deliveries on the tracker side.
+- A sample closure event in the ledger has fields like `{"id":"<promise-id>","done":true,"completed":"2026-12-11T00:00:00+00:00","evidence":"report.pdf"}`.
+- The default ledger is `state/promises.jsonl`. Override it with `PROMISES_LEDGER` and set `PROMISES_TZ` for naive due times (default UTC).
 
-## With the switchboard's SB-STATUS contract
+## With Switchboard
 
-The [switchboard](https://github.com/LachieFREEDOM/switchboard) job router ends every job with `SB-STATUS: COMPLETE | PARTIAL | BLOCKED | FAILED —
-reason` and maps it to `done`, `blocked`, `failed` or `unverified`. `contracts/status.py` is that contract with the
-prefix made optional: it reads `STATUS:` and `SB-STATUS:` lines alike, the last line wins, only `COMPLETE` is success,
-and no line at all is `unverified`, never `ok`. So a switchboard `RESULT.md` can be checked outside the router with
-`python3 -m contracts.status RESULT.md`, and anything that produces a plain `STATUS:` line can be handed to the router
-unchanged.
+Produce a final line of the form `SB-STATUS: <COMPLETE|PARTIAL|BLOCKED|FAILED> — <reason>`. Contracts uses
+Switchboard's parser behavior, including its tolerance for case, Markdown decoration and alternate separators.
+The checker matches only the final nonblank line. A plain `STATUS:` prefix or a footer split across lines yields `unverified`.
+`python3 -m contracts.status RESULT.md` prints the check verdict and a canonical footer. The checker exits 0 for
+`COMPLETE` and 1 for any other input verdict, emitting `FAILED` for unverified input. The check validates the footer
+syntax and label. Use Switchboard's final job status for routing decisions, since the worker also considers execution
+and can check delivery and artifact metadata.
 
-The other two contracts are where the router's non-complete verdicts go. The switchboard's `reliability.notify_cmd`
-hook fires for every `blocked`, `failed` or `unverified` job with a root-cause category; point it at a script that calls
-`contracts.lessons add --category <that category>` and the same failure is counted against one lesson instead of being
-re-diagnosed. A `PARTIAL` result that says "will finish X by Y" is a promise: write it with `contracts.promises add` the
-moment it is said, and the [pulse kit](https://github.com/LachieFREEDOM/pulse) can flag it when Y passes without a receipt.
+### Offline job-to-receipt example
+
+From the Contracts checkout, set `SWITCHBOARD` and `PULSE` to the absolute paths of the other two local checkouts.
+The example runs a script job on Linux, checks its result with Contracts and records a Pulse receipt. The demo maps
+the `contracts-demo` job to the `hourly-sync` item in Pulse's example configuration.
+
+```bash
+(
+    set -euo pipefail
+    SB_ROOT=$(mktemp -d)
+    export SB_ROOT SB_NO_ENSURE=1
+    trap 'rm -rf "$SB_ROOT"' EXIT
+    cp "$SWITCHBOARD/policy.example.json" "$SB_ROOT/policy.json"
+    cp "$SWITCHBOARD/agents.example.json" "$SB_ROOT/agents.json"
+
+    id=$("$SWITCHBOARD/bin/sb" submit --kind file --backend script --from smoke --label contracts-demo \
+        --prompt "Print a demo receipt" --cmd 'printf "%s\n" "SB-STATUS: COMPLETE — demo script ran"')
+    PYTHONPATH="$SWITCHBOARD" python3 - "$id" <<'PY'
+import sys
+from sb.core import Worker
+
+worker = Worker()
+raise SystemExit(0 if worker.execute(worker.store.read(sys.argv[1])) == "done" else 1)
+PY
+    "$SWITCHBOARD/bin/sb" result "$id" > "$SB_ROOT/RESULT.md"
+    python3 -m contracts.status "$SB_ROOT/RESULT.md"
+    cp "$PULSE/pulse.example.json" "$SB_ROOT/pulse.json"
+    python3 "$PULSE/pulse.py" receipt hourly-sync --config "$SB_ROOT/pulse.json" --from-result "$SB_ROOT/RESULT.md"
+)
+```
+
+Expect `ok: COMPLETE demo script ran`, a `COMPLETE` footer and a Pulse receipt with `"ok": true`.
+
+### Map notifications to lessons
+
+`reliability.notify_cmd` substitutes the job ID for `{id}`. The hook may also run for successful jobs when
+`done_wake` is enabled. A wrapper can read the persisted job metadata, filter on final status and map the job label
+to the Lessons bot. Save the example as `contracts_notify.py` and configure the worker's Python environment and
+`PYTHONPATH` so it can import both checkouts. Set `LESSONS_STORE` to the intended ledger path.
+An example policy value for `notify_cmd` is `["python3", "/path/to/contracts_notify.py", "{id}"]`.
+
+```python
+import sys
+from contracts import lessons
+from sb.completion import NOT_OK
+from sb.core import Store
+
+job = Store().read(sys.argv[1])
+bot = {"contracts-demo": "builder"}.get(job["label"])
+if bot and job["status"] in NOT_OK:
+    footer = job.get("sb_status") or {}
+    lessons.add(
+        bot=bot,
+        ref=job["id"],
+        category=footer.get("category") or job["status"],
+        what=f'{job["status"]}: {footer.get("reason") or "no recorded reason"}',
+    )
+```
+
+When a partial result contains a new commitment, a caller can file it with `contracts.promises add`. To track the
+commitment in [Pulse](https://github.com/LachieFREEDOM/pulse), configure the item and map receipts to its ID in your
+integration.
 
 ## Tests
 
 ```sh
+python3 -m pip install -r requirements-dev.txt
 python3 -m pytest -q tests
 ```
+
+These are the commands in the GitHub Actions workflow, verified locally with Python 3.13.5.
+CI config added; badge after first push.
 
 ## What is not included
 
