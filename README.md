@@ -9,6 +9,13 @@ These are cleaned copies of the contracts I run for my own agent fleet, built to
 [switchboard](https://github.com/LachieFREEDOM/switchboard) job router. Private configuration, live data and the
 connectors to my own tools are not included.
 
+
+![Switchboard + Contracts + Pulse — keeping multi-agent fleets honest](docs/images/umbrella-hero.jpg)
+
+![Agent honesty and verification contracts](docs/images/umbrella-agents.jpg)
+
+*Part of the CyberFreedom agent-ops stack alongside [switchboard](https://github.com/LachieFREEDOM/switchboard), [pulse](https://github.com/LachieFREEDOM/pulse), and [capacity-governor](https://github.com/LachieFREEDOM/capacity-governor).*
+
 ## Works with / tested on
 
 - **Harness-agnostic:** anything that can append a line to a file or run a Python script can use it, for example a Grok Bot agent, OpenClaw, Claude Code, Codex, cron or a plain script.
