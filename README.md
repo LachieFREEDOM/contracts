@@ -170,7 +170,7 @@ python3 -m pytest -q tests
 ```
 
 These are the commands in the GitHub Actions workflow, verified locally with Python 3.13.5.
-CI config added; badge after first push.
+CI runs on every push: [![CI](https://github.com/LachieFREEDOM/contracts/actions/workflows/ci.yml/badge.svg)](https://github.com/LachieFREEDOM/contracts/actions/workflows/ci.yml)
 
 ## What is not included
 
