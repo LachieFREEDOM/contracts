@@ -14,7 +14,7 @@ connectors to my own tools are not included.
 
 ![Agent honesty and verification contracts](docs/images/umbrella-agents.jpg)
 
-*Part of the CyberFreedom agent-ops stack alongside [switchboard](https://github.com/LachieFREEDOM/switchboard), [pulse](https://github.com/LachieFREEDOM/pulse), and [capacity-governor](https://github.com/LachieFREEDOM/capacity-governor).*
+*Part of the CyberFreedom agent-ops stack alongside [switchboard](https://github.com/LachieFREEDOM/switchboard), [pulse](https://github.com/LachieFREEDOM/pulse), [capacity-governor](https://github.com/LachieFREEDOM/capacity-governor), and [sprint](https://github.com/LachieFREEDOM/sprint).*
 
 ## Works with / tested on
 
