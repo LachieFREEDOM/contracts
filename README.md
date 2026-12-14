@@ -10,7 +10,7 @@ These are cleaned copies of the contracts I run for my own agent fleet, built to
 connectors to my own tools are not included.
 
 
-![Switchboard + Contracts + Pulse — keeping multi-agent fleets honest](docs/images/umbrella-hero.jpg)
+![Contracts: a fixed bug that comes back reopens its lesson and rings the bell](docs/img/img1-hero.png)
 
 ![Agent honesty and verification contracts](docs/images/umbrella-agents.jpg)
 
@@ -23,6 +23,9 @@ connectors to my own tools are not included.
 - **Author-reported use:** behind a Grok Bot agent fleet alongside the [Switchboard router](https://github.com/LachieFREEDOM/switchboard).
 
 ## The three contracts
+
+![A failure that repeats gets one lesson, not a new ticket each time](docs/img/img2-timeout.png)
+
 
 | Contract | Rule | Module |
 | --- | --- | --- |
@@ -79,6 +82,9 @@ that is overdue before it is closed. The demo uses a past due date and isolated 
 
 ### Promises details
 
+![A promise that moves keeps its reason and its due date](docs/img/img3-deadline.png)
+
+
 - The ledger reuses the same ID for the same normalized owner, text and due time.
 - `redate` moves a due time but must carry a note saying why the new date is realistic, and keeps the old one.
 - `done --evidence "report.pdf"` records the supplied string as evidence. The CLI closes the promise without opening the file.
@@ -90,6 +96,9 @@ that is overdue before it is closed. The demo uses a past due date and isolated 
 - The default ledger is `state/promises.jsonl`. Override it with `PROMISES_LEDGER` and set `PROMISES_TZ` for naive due times (default UTC).
 
 ## With Switchboard
+
+![Every job ends with an explicit status receipt](docs/img/img4-complete.png)
+
 
 Produce a final line of the form `SB-STATUS: <COMPLETE|PARTIAL|BLOCKED|FAILED> — <reason>`. Contracts uses
 Switchboard's parser behavior, including its tolerance for case, Markdown decoration and alternate separators.
